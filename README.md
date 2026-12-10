@@ -39,7 +39,9 @@ ETL.exe (Tauri, Rust + webview)
 ```
 etl/
 ├── alimentador/            # núcleo Python
-│   ├── app.py              # GUI Streamlit: botones por fase, carpetas y trabajos en vivo
+│   ├── api.py              # servidor stdlib (http.server): API REST + sirve la GUI
+│   ├── web/                # GUI vanilla (index.html + app.js + style.css, sin frameworks)
+│   ├── app.py              # variante GUI Streamlit (extra gui-streamlit, solo desarrollo)
 │   ├── carpetas.py         # datos/{sucio,transformado,cuarentena,limpio} + config del vault
 │   ├── trabajos.py         # registro de trabajos + datos/trabajos.jsonl
 │   ├── util.py             # slugs, nombres AAAA-MM-DD_slug.md, destinos sin colisión
@@ -47,10 +49,14 @@ etl/
 │   └── anonimizador/core.py  # regex (+NER opcional), derivado del anonimizar.py de cerebro
 ├── scripts/
 │   ├── build_sidecar.py    # PyInstaller → src-tauri/binaries/etl-server-<triple>.exe
+│   ├── copiar_salida.py    # reúne los artefactos finales en salida/
 │   └── descargar_modelo_ner.py  # descarga piily-large ONNX (~309 MB)
-├── src-tauri/              # app Tauri v2 (Rust): webview + sidecar
-├── src-frontend/           # splash mínima (la UI real es la GUI Streamlit)
+├── src-tauri/              # app Tauri v2 (Rust): webview + sidecar (target MSVC)
+├── vendor/vswhom-sys/      # stub Rust puro de vswhom-sys (build sin cl.exe)
+├── package.json            # @tauri-apps/cli; npm run build:exe
 ├── datos/                  # companion del vault (solo se versionan los .gitkeep)
+├── salida/                 # artefactos del último build (gitignored)
+├── dist-portable/          # distribución portable lista para zip/probar (gitignored)
 └── tests/
 ```
 
@@ -84,24 +90,32 @@ python scripts/descargar_modelo_ner.py   # modelo piily-large ONNX (~309 MB, off
 
 ## Compilar el .exe (Tauri)
 
-Requisitos: Node.js, Rust (toolchain `x86_64-pc-windows-gnu` vale) y Python con
-las dependencias instaladas.
+Requisitos: Node.js, Rust y Python con las dependencias instaladas.
+El shell Tauri se compila con **target `x86_64-pc-windows-msvc`** (el target
+windows-gnu no arranca en Windows; ver ADR-0008). En máquinas con VS Build
+Tools basta el toolchain MSVC; sin admin, ver ADR-0008 (cargo-xwin + windres).
 
 ```bash
 npm install                 # instala @tauri-apps/cli
-npm run build:exe           # sidecar PyInstaller + npx tauri build
+npm run build:exe           # sidecar PyInstaller + tauri build + copiar a salida/
 ```
 
-Salida: `npm run build:exe` deja los artefactos reunidos en **`salida/`**
-(raíz del repo, gitignored): `ETL.exe`, el instalador NSIS
-`ETL_0.1.0_x64-setup.exe` y el sidecar suelto (solo para distribución en zip).
+Artefactos resultantes (gitignored):
+
+- **`salida/`** (raíz del repo): `ETL.exe` (~9 MB, MSVC), el instalador NSIS
+  `ETL_0.1.0_x64-setup.exe` (~406 MiB) y el sidecar suelto (~402 MB).
+- **`dist-portable/`** (raíz del repo): distribución portable lista para probar
+  o zippear — `ETL.exe` + `binaries/etl-server-x86_64-pc-windows-msvc.exe` +
+  el instalador. **Para probar: `dist-portable\ETL.exe`**.
+
 En desarrollo: `npm run dev`.
 
 El sidecar que se empaqueta es por defecto **light** (sin torch/docling, que
 por su tamaño >2 GB harían inviable el instalador NSIS): la fase T usa
-markitdown para PDFs y el NER local (onnxruntime + modelo int8, ~309 MB) sí va
-incluido. Para un sidecar **full** con docling+torch (~3,5 GB, distribución en
-zip, no instalable con NSIS): `python scripts/build_sidecar.py --full`.
+markitdown para PDFs y el NER local (onnxruntime + modelo int8, ~236 MB
+comprimidos) sí va incluido. Para un sidecar **full** con docling+torch
+(~3,5 GB, distribución en zip, no instalable con NSIS):
+`python scripts/build_sidecar.py --full`.
 
 ## Tests
 
@@ -126,9 +140,10 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
   `bundle.externalBin`) que empaqueta la GUI + el núcleo ETL. Al cerrar
   la ventana, el proceso padre mata el sidecar. (GUI vanilla stdlib por
   ADR-0007; antes era Streamlit.)
-- **Consecuencias:** Un único instalador NSIS (`ETL_0.1.0_x64-setup.exe`, ~523 MiB).
-  El sidecar arranca en ~30-60 s la primera vez (extracción onefile de 542 MB).
-  Verificado: sidecar sirviendo `healthz HTTP 200`.
+- **Consecuencias:** Un único instalador NSIS (`ETL_0.1.0_x64-setup.exe`, ~406 MiB)
+  y un `ETL.exe` MSVC de ~9 MB (ADR-0008). El sidecar tarda ~30-60 s en arrancar
+  la primera vez (extracción onefile de ~402 MB). Verificado: `ETL.exe` lanza el
+  sidecar, 8501 en escucha y la GUI sirviendo.
 
 ### ADR-0002 — Flujo ETL en 4 carpetas companion con human-in-the-loop
 
@@ -161,7 +176,7 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
 - **Contexto:** NSIS no admite archivos >2 GB dentro del instalador. Con
   docling+torch el sidecar pesaba 3,4 GB (model.onnx/safetensors/fp16 del NER
   sumaban 3 GB más hasta caparlos a int8).
-- **Decisión:** Por defecto el sidecar excluye torch/docling (~542 MB, instalable
+- **Decisión:** Por defecto el sidecar excluye torch/docling (~402 MB, instalable
   por NSIS; los PDFs van por markitdown y el NER int8 sí va incluido).
   `python scripts/build_sidecar.py --full` genera el sidecar pesado con
   docling+torch para distribución en zip.
@@ -179,6 +194,19 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
 - **Consecuencias:** Cada usuario tiene su propio pipeline aislado; el repo solo
   contiene código y estructura.
 
+### ADR-0006 — NER local piily-large ONNX int8, solo clases de alto valor
+
+- **Estado:** Aceptada
+- **Contexto:** El regex cubre PII estructurado; el texto libre (nombres, entidades,
+  lugares) necesita NER. Debía ser offline, CPU y con pocos falsos positivos.
+- **Decisión:** `Jwuthrich/piily-large` (Apache-2.0, ~309 MB int8, corre con
+  onnxruntime en CPU). Solo se mapean PERSON/ORG/LOCATION/ADDRESS/DATE; el resto
+  de clases (VEHICLE_ID, TAX_ID...) se ignoran porque regex ya cubre los
+  estructurados. Descarga: `python scripts/descargar_modelo_ner.py`.
+- **Consecuencias:** Sin el modelo descargado, el sistema funciona solo con
+  regex (la GUI lo indica en la barra lateral). Verificado: `María González` →
+  `[PERSONA-1]`, 0 residuales.
+
 ### ADR-0007 — GUI vanilla stdlib como opción por defecto (variante ligera)
 
 - **Estado:** Aceptada
@@ -191,8 +219,9 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
   (`alimentador/app.py`) solo para desarrollo. En el sidecar light se excluyen
   además cv2/torch/docling; las imágenes no convertibles generan stub en
   cuarentena (fail-safe).
-- **Consecuencias:** El sidecar light baja a ~250-300 MB comprimidos. La fase
-  T sigue cubriendo los formatos de markitdown; el NER int8 sí va incluido.
+- **Consecuencias:** El sidecar light queda en ~402 MB (frente a ~542 MB con
+  Streamlit). La fase T sigue cubriendo los formatos de markitdown; el NER int8
+  sí va incluido.
 
 ### ADR-0008 — Build del shell Tauri con target MSVC (no GNU) vía xwin sin admin
 
@@ -217,25 +246,12 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
   `npx tauri build` sin nada de esto. El sidecar se nombra
   `etl-server-x86_64-pc-windows-msvc.exe` (`--target-triple`).
 
-### ADR-0006 — NER local piily-large ONNX int8, solo clases de alto valor
-
-- **Estado:** Aceptada
-- **Contexto:** El regex cubre PII estructurado; el texto libre (nombres, entidades,
-  lugares) necesita NER. Debía ser offline, CPU y con pocos falsos positivos.
-- **Decisión:** `Jwuthrich/piily-large` (Apache-2.0, ~309 MB int8, corre con
-  onnxruntime en CPU). Solo se mapean PERSON/ORG/LOCATION/ADDRESS/DATE; el resto
-  de clases (VEHICLE_ID, TAX_ID...) se ignoran porque regex ya cubre los
-  estructurados. Descarga: `python scripts/descargar_modelo_ner.py`.
-- **Consecuencias:** Sin el modelo descargado, el sistema funciona solo con
-  regex (la GUI lo indica en la barra lateral). Verificado: `María González` →
-  `[PERSONA-1]`, 0 residuales.
-
 ## Seguridad
 
 - 100% offline: ni la GUI ni el motor de anonimización hacen llamadas de red.
 - El anonimizador es fail-closed: la fase L bloquea la admisión si quedan PII
   regex residuales fuera de placeholders.
-- `datos/`, los mapas real↔placeholder y el modelo NER descargado nunca asal
-  versionan (ver `.gitignore`).
+- `datos/`, `salida/`, `dist-portable/`, los mapas real↔placeholder y el modelo
+  NER descargado nunca se versionan (ver `.gitignore`).
 - La anonimización se hace fuera del vault, como manda el AGENTS.md de
   cerebro: a `archivos/entradas/` solo llega material ya sanitizado.
