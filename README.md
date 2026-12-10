@@ -102,6 +102,88 @@ zip, no instalable con NSIS): `python scripts/build_sidecar.py --full`.
 python -m unittest discover -s tests -v
 ```
 
+## ADR — Registro de decisiones
+
+Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
+(Estado / Contexto / Decisión / Consecuencias).
+
+### ADR-0001 — Tauri (no Electron) + sidecar PyInstaller para la GUI
+
+- **Estado:** Aceptada
+- **Contexto:** Había que entregar un `.exe` de escritorio sencillo, instalable y
+  100% local. Electron empaqueta Chromium+Node (~150-200 MB solo de runtime) y
+  complica el arranque; Tauri usa la webview del sistema (WebView2) y un binario
+  Rust de ~21 MB.
+- **Decisión:** App Tauri v2 (`src-tauri/`) cuya webview carga `http://127.0.0.1:8501`,
+  servido por un **sidecar** PyInstaller (`etl-server-<triple>.exe`, vía
+  `bundle.externalBin`) que empaqueta la GUI Streamlit + el núcleo ETL. Al cerrar
+  la ventana, el proceso padre mata el sidecar.
+- **Consecuencias:** Un único instalador NSIS (`ETL_0.1.0_x64-setup.exe`, ~523 MiB).
+  El sidecar arranca en ~30-60 s la primera vez (extracción onefile de 542 MB).
+  Verificado: sidecar sirviendo `healthz HTTP 200`.
+
+### ADR-0002 — Flujo ETL en 4 carpetas companion con human-in-the-loop
+
+- **Estado:** Aceptada
+- **Contexto:** El AGENTS.md de cerebro exige que la anonimización ocurra **fuera
+  del vault** y que a `archivos/entradas/` solo llegue material ya sanitizado.
+- **Decisión:** `datos/{sucio, transformado, cuarentena, limpio}` como carpetas
+  companion del vault. E: ingesta guiada a `sucio/`. T: markitdown/docling → `.md`
+  en `transformado/` (así el PII oculto en imágenes/audio no sobrevive a texto
+  plano) + anonimización → `cuarentena/`. L: el humano inspecciona en cuarentena,
+  última pasada PII fail-closed → `limpio/` + copia a `archivos/entradas/AAAA-MM-DD_slug.md`;
+  si la última pasada alerta, el archivo vuelve a `sucio/` con reporte.
+- **Consecuencias:** Trazabilidad completa por carpetas; nada entra al vault sin
+  doble verificación (anonimización en T + detección en L). Formatos no
+  convertibles offline generan stub de aviso en cuarentena (fail-safe).
+
+### ADR-0003 — Motor de anonimización vendored desde cerebro, 100% offline
+
+- **Estado:** Aceptada
+- **Contexto:** El `.exe` debe funcionar sin depender del vault en runtime.
+- **Decisión:** `alimentador/anonimizador/core.py` es una copia standalone del
+  `anonimizar.py` de cerebro (regex: DNI/NIE, tel, email, IBAN, matrícula, CP) +
+  NER opcional. Nada de red.
+- **Consecuencias:** Si cerebro evoluciona el motor, hay que re-sincronizar la
+  copia (anotarlo en el commit). Los mapas real↔placeholder nunca se versionan.
+
+### ADR-0004 — Sidecar "light" por defecto; "--full" solo para zip
+
+- **Estado:** Aceptada
+- **Contexto:** NSIS no admite archivos >2 GB dentro del instalador. Con
+  docling+torch el sidecar pesaba 3,4 GB (model.onnx/safetensors/fp16 del NER
+  sumaban 3 GB más hasta caparlos a int8).
+- **Decisión:** Por defecto el sidecar excluye torch/docling (~542 MB, instalable
+  por NSIS; los PDFs van por markitdown y el NER int8 sí va incluido).
+  `python scripts/build_sidecar.py --full` genera el sidecar pesado con
+  docling+torch para distribución en zip.
+- **Consecuencias:** El instalador oficial usa markitdown para PDFs. Quien
+  necesite docling en el .exe usa la build `--full` + zip.
+
+### ADR-0005 — `datos/` en el app-data del usuario cuando está congelado
+
+- **Estado:** Aceptada
+- **Contexto:** Un .exe instalado en `Archivos de programa` no puede escribir junto
+  a sí mismo, y los datos reales (sucio/cuarentena) nunca deben ir al repo.
+- **Decisión:** En producción, Tauri fija `ETL_DATOS_DIR=<app-data>/datos`; en
+  desarrollo `datos/` cuelga de la raíz del repo. `.gitignore` excluye todo
+  `datos/**` salvo los `.gitkeep`.
+- **Consecuencias:** Cada usuario tiene su propio pipeline aislado; el repo solo
+  contiene código y estructura.
+
+### ADR-0006 — NER local piily-large ONNX int8, solo clases de alto valor
+
+- **Estado:** Aceptada
+- **Contexto:** El regex cubre PII estructurado; el texto libre (nombres, entidades,
+  lugares) necesita NER. Debía ser offline, CPU y con pocos falsos positivos.
+- **Decisión:** `Jwuthrich/piily-large` (Apache-2.0, ~309 MB int8, corre con
+  onnxruntime en CPU). Solo se mapean PERSON/ORG/LOCATION/ADDRESS/DATE; el resto
+  de clases (VEHICLE_ID, TAX_ID...) se ignoran porque regex ya cubre los
+  estructurados. Descarga: `python scripts/descargar_modelo_ner.py`.
+- **Consecuencias:** Sin el modelo descargado, el sistema funciona solo con
+  regex (la GUI lo indica en la barra lateral). Verificado: `María González` →
+  `[PERSONA-1]`, 0 residuales.
+
 ## Seguridad
 
 - 100% offline: ni la GUI ni el motor de anonimización hacen llamadas de red.
