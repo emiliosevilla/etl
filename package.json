@@ -6,7 +6,7 @@
   "scripts": {
     "build:sidecar": "python scripts/build_sidecar.py",
     "dev": "npx tauri dev",
-    "build:exe": "python scripts/build_sidecar.py && npx tauri build"
+    "build:exe": "python scripts/build_sidecar.py && npx tauri build && python scripts/copiar_salida.py"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

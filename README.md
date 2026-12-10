@@ -92,8 +92,9 @@ npm install                 # instala @tauri-apps/cli
 npm run build:exe           # sidecar PyInstaller + npx tauri build
 ```
 
-Salida: `src-tauri/target/release/ETL.exe` y el instalador NSIS
-(`ETL_0.1.0_x64-setup.exe`) en `src-tauri/target/release/bundle/nsis/`.
+Salida: `npm run build:exe` deja los artefactos reunidos en **`salida/`**
+(raíz del repo, gitignored): `ETL.exe`, el instalador NSIS
+`ETL_0.1.0_x64-setup.exe` y el sidecar suelto (solo para distribución en zip).
 En desarrollo: `npm run dev`.
 
 El sidecar que se empaqueta es por defecto **light** (sin torch/docling, que
