@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "etl-alimentador"
+version = "0.1.0"
+description = "Alimentador ETL local para el vault cerebro: ingesta guiada, transformación multiformato a Markdown, anonimización offline y admisión human-in-the-loop."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "streamlit>=1.36",
+    "markitdown[all]>=0.1.0",
+]
+
+[project.optional-dependencies]
+pdf = ["docling>=2.0"]
+ner = ["onnxruntime>=1.18", "transformers>=4.40"]
+build = ["pyinstaller>=6.0"]
+
+[project.scripts]
+etl = "alimentador.app:cli"
+
+[tool.setuptools.packages.find]
+include = ["alimentador*"]

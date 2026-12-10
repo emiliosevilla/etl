@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.spec
+.venv/
+venv/
+dist/
+build/
+*.exe
+
+# datos/ es la carpeta companion del vault: solo se versionan los .gitkeep
+datos/**
+!datos/**/
+!datos/**/.gitkeep
+
+# mapas de anonimización (contienen PII real) — NUNCA commitear
+mapa-*.md
