@@ -20,15 +20,19 @@ audio o maquetas no sobrevive a texto plano.
 ```
 ETL.exe (Tauri, Rust + webview)
    └── lanza como proceso hijo → etl-server-<triple>.exe (sidecar PyInstaller)
-                                    └── sirve la GUI Streamlit en http://127.0.0.1:8501
-                                            └── alimentador/ (núcleo ETL Python)
+                                    └── sirve en http://127.0.0.1:8501 una GUI vanilla
+                                        (HTML/JS, sin frameworks) + API REST stdlib
+                                        └── alimentador/ (núcleo ETL Python)
 ```
 
 - La **webview Tauri** (`src-tauri/`) solo abre `http://127.0.0.1:8501` y mata
   el sidecar al cerrarse (`src-tauri/src/main.rs`).
-- El **sidecar** (`scripts/build_sidecar.py`) empaqueta con PyInstaller la GUI
-  Streamlit + el núcleo ETL como `src-tauri/binaries/etl-server-<triple>.exe`
+- El **sidecar** (`scripts/build_sidecar.py`) empaqueta con PyInstaller el
+  servidor stdlib (`alimentador/api.py`) + la GUI estática (`alimentador/web/`)
+  + el núcleo ETL como `src-tauri/binaries/etl-server-<triple>.exe`
   (Tauri lo incluye vía `bundle.externalBin`).
+- La GUI ligera (vanilla, sin Streamlit) es la **opción por defecto**; la
+  variante Streamlit (`alimentador/app.py`) queda como extra `gui-streamlit`.
 - `datos/` vive en el **app-data del usuario** (`ETL_DATOS_DIR`); en desarrollo,
   junto al repo.
 
@@ -53,8 +57,10 @@ etl/
 ## Instalación y uso en desarrollo
 
 ```bash
-pip install -e .            # streamlit + markitdown
-streamlit run alimentador/app.py      # o: etl
+pip install -e .            # markitdown (la GUI ligera no necesita nada más)
+etl                         # arranca el servidor en http://127.0.0.1:8501
+# Variante GUI Streamlit (más pesada, solo desarrollo):
+pip install -e .[gui-streamlit] && streamlit run alimentador/app.py
 ```
 
 La ruta del vault se configura en la barra lateral (por defecto la carpeta
@@ -116,8 +122,9 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
   Rust de ~21 MB.
 - **Decisión:** App Tauri v2 (`src-tauri/`) cuya webview carga `http://127.0.0.1:8501`,
   servido por un **sidecar** PyInstaller (`etl-server-<triple>.exe`, vía
-  `bundle.externalBin`) que empaqueta la GUI Streamlit + el núcleo ETL. Al cerrar
-  la ventana, el proceso padre mata el sidecar.
+  `bundle.externalBin`) que empaqueta la GUI + el núcleo ETL. Al cerrar
+  la ventana, el proceso padre mata el sidecar. (GUI vanilla stdlib por
+  ADR-0007; antes era Streamlit.)
 - **Consecuencias:** Un único instalador NSIS (`ETL_0.1.0_x64-setup.exe`, ~523 MiB).
   El sidecar arranca en ~30-60 s la primera vez (extracción onefile de 542 MB).
   Verificado: sidecar sirviendo `healthz HTTP 200`.
@@ -170,6 +177,21 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
   `datos/**` salvo los `.gitkeep`.
 - **Consecuencias:** Cada usuario tiene su propio pipeline aislado; el repo solo
   contiene código y estructura.
+
+### ADR-0007 — GUI vanilla stdlib como opción por defecto (variante ligera)
+
+- **Estado:** Aceptada
+- **Contexto:** El sidecar con GUI Streamlit pesaba ~517 MB porque su árbol de
+  dependencias (pandas, pyarrow, altair, tornado…) suma ~250 MB. El núcleo ETL
+  no necesita nada de eso.
+- **Decisión:** La GUI por defecto es HTML/JS vanilla servido por
+  `alimentador/api.py` (stdlib `http.server`, API REST) desde
+  `alimentador/web/`. Streamlit queda como extra opcional `gui-streamlit`
+  (`alimentador/app.py`) solo para desarrollo. En el sidecar light se excluyen
+  además cv2/torch/docling; las imágenes no convertibles generan stub en
+  cuarentena (fail-safe).
+- **Consecuencias:** El sidecar light baja a ~250-300 MB comprimidos. La fase
+  T sigue cubriendo los formatos de markitdown; el NER int8 sí va incluido.
 
 ### ADR-0006 — NER local piily-large ONNX int8, solo clases de alto valor
 

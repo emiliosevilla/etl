@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ETL — Alimentador de cerebro</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>ETL — Alimentador de cerebro</h1>
+    <div class="cfg">
+      <input id="vault" placeholder="Ruta del vault cerebro" size="42">
+      <button id="guardarCfg">Guardar vault</button>
+      <span id="vaultEstado"></span>
+    </div>
+  </header>
+
+  <section class="ingesta">
+    <h2>Ingesta guiada (E)</h2>
+    <div class="fila">
+      <input type="file" id="files" multiple>
+      <button id="btnExtraer">Extraer archivos → sucio/</button>
+    </div>
+    <div class="fila">
+      <textarea id="texto" rows="3" placeholder="O pega texto aquí (se guarda como .md en sucio/)"></textarea>
+      <button id="btnTexto">Extraer texto → sucio/</button>
+    </div>
+  </section>
+
+  <main id="columnas" class="columnas"></main>
+
+  <section class="trabajos">
+    <h2>Trabajos</h2>
+    <table id="tablaTrabajos">
+      <thead><tr><th>id</th><th>tipo</th><th>archivo</th><th>estado</th><th>inicio</th><th>fin</th><th>detalle</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <div id="visor" class="visor oculto">
+    <div class="visor-head"><strong id="visorTitulo"></strong><button id="cerrarVisor">✕ cerrar</button></div>
+    <pre id="visorTexto"></pre>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

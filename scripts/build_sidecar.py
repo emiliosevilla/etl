@@ -25,36 +25,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BINARIES = ROOT / "src-tauri" / "binaries"
 
-LAUNCHER = '''"""Lanzador del sidecar ETL: sirve la GUI Streamlit en 127.0.0.1."""
+LAUNCHER = '''"""Lanzador del sidecar ETL: sirve la GUI ligera (stdlib http.server)."""
 import os
 import sys
 
-# En apps congeladas con PyInstaller, streamlit detecta developmentMode=true
-# y entonces rechaza --server.port; hay que desactivarlo explícitamente.
-os.environ.setdefault("STREAMLIT_GLOBAL_DEVELOPMENT_MODE", "false")
-
-from streamlit.web import cli as stcli
+if not getattr(sys, "frozen", False):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 port = "8501"
 args = sys.argv[1:]
 if "--port" in args:
     port = args[args.index("--port") + 1]
 
-if getattr(sys, "frozen", False):
-    app = os.path.join(sys._MEIPASS, "alimentador", "app.py")
-else:
-    app = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "alimentador", "app.py"
-    )
+from alimentador.api import servir
 
-sys.argv = [
-    "streamlit", "run", app,
-    "--server.headless=true",
-    "--server.address=127.0.0.1",
-    f"--server.port={port}",
-    "--browser.gatherUsageStats=false",
-]
-raise SystemExit(stcli.main())
+httpd = servir(int(port))
+print(f"ETL sirviendo en http://127.0.0.1:{port}")
+httpd.serve_forever()
 '''
 
 
@@ -106,15 +93,6 @@ def main() -> int:
     launcher = ROOT / "scripts" / "_launcher_sidecar.py"
     launcher.write_text(LAUNCHER, encoding="utf-8")
 
-    # Staging slim de alimentador/: sin modelos NER (van aparte, solo int8) ni __pycache__.
-    app_stage = ROOT / "build" / "app-src"
-    shutil.rmtree(app_stage, ignore_errors=True)
-    shutil.copytree(
-        ROOT / "alimentador",
-        app_stage / "alimentador",
-        ignore=shutil.ignore_patterns("__pycache__", "models"),
-    )
-
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm",
@@ -124,8 +102,8 @@ def main() -> int:
         "--distpath", str(ROOT / "dist"),
         "--workpath", str(ROOT / "build"),
         "--specpath", str(ROOT / "build"),
-        "--add-data", f"{app_stage / 'alimentador'}{os.pathsep}alimentador",
-        "--collect-all", "streamlit",
+        # GUI vanilla (estáticos); el paquete alimentador va como módulos congelados
+        "--add-data", f"{ROOT / 'alimentador' / 'web'}{os.pathsep}alimentador/web",
     ]
     # Modelo NER: solo el ONNX int8 (el resto: model.onnx/safetensors/fp16 suman >2 GB).
     models = ROOT / "alimentador" / "anonimizador" / "models" / "piily-large"
@@ -148,13 +126,14 @@ def main() -> int:
             except ImportError:
                 print(f"[aviso] {pkg} no instalado: el sidecar funcionará sin él")
     else:
-        # Light: docling/torch (CUDA, >2 GB) fuera; en runtime la fase T hace
-        # fallback a markitdown y el NER (onnxruntime) sí va incluido.
-        cmd += [
-            "--exclude-module", "docling",
-            "--exclude-module", "torch",
-            "--exclude-module", "tensorboard",
-        ]
+        # Light: fuera docling/torch (CUDA, >2 GB) y la pila pesada de GUI/imagen
+        # (streamlit, cv2...). En runtime la fase T hace fallback a markitdown,
+        # las imágenes no convertibles generan stub en cuarentena y el NER sí va.
+        for mod in (
+            "streamlit", "altair", "pyarrow", "tornado", "docling", "torch",
+            "tensorboard", "cv2", "speech_recognition", "librosa", "moviepy", "pydub",
+        ):
+            cmd += ["--exclude-module", mod]
         for pkg in ("markitdown", "onnxruntime", "transformers"):
             try:
                 __import__(pkg)

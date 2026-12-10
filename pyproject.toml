@@ -9,7 +9,6 @@ description = "Alimentador ETL local para el vault cerebro: ingesta guiada, tran
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "streamlit>=1.36",
     "markitdown[all]>=0.1.0",
 ]
 
@@ -17,9 +16,10 @@ dependencies = [
 pdf = ["docling>=2.0"]
 ner = ["onnxruntime>=1.18", "transformers>=4.40", "huggingface_hub>=0.24"]
 build = ["pyinstaller>=6.0"]
+gui-streamlit = ["streamlit>=1.36"]  # variante GUI pesada (app.py); la light es stdlib
 
 [project.scripts]
-etl = "alimentador.app:cli"
+etl = "alimentador.api:cli"
 
 [tool.setuptools.packages.find]
 include = ["alimentador*"]
