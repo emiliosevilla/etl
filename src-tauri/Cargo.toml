@@ -4,6 +4,10 @@ version = "0.1.0"
 description = "ETL — alimentador Tauri del vault cerebro"
 edition = "2021"
 
+[[bin]]
+name = "ETL"
+path = "src/main.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

@@ -89,7 +89,8 @@ fn main() {
         .on_window_event(|window, event| {
             if let WindowEvent::Destroyed = event {
                 let state = window.app_handle().state::<Sidecar>();
-                if let Some(child) = &mut *state.0.lock().unwrap() {
+                let mut guard = state.0.lock().unwrap();
+                if let Some(child) = guard.as_mut() {
                     let _ = child.kill();
                     let _ = child.wait();
                 }

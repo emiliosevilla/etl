@@ -86,8 +86,15 @@ npm install                 # instala @tauri-apps/cli
 npm run build:exe           # sidecar PyInstaller + npx tauri build
 ```
 
-Salida: `src-tauri/target/release/ETL.exe` y el instalador NSIS en
-`src-tauri/target/release/bundle/`. En desarrollo: `npm run dev`.
+Salida: `src-tauri/target/release/ETL.exe` y el instalador NSIS
+(`ETL_0.1.0_x64-setup.exe`) en `src-tauri/target/release/bundle/nsis/`.
+En desarrollo: `npm run dev`.
+
+El sidecar que se empaqueta es por defecto **light** (sin torch/docling, que
+por su tamaño >2 GB harían inviable el instalador NSIS): la fase T usa
+markitdown para PDFs y el NER local (onnxruntime + modelo int8, ~309 MB) sí va
+incluido. Para un sidecar **full** con docling+torch (~3,5 GB, distribución en
+zip, no instalable con NSIS): `python scripts/build_sidecar.py --full`.
 
 ## Tests
 
