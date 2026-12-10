@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "com.cerebro.etl",
   "build": {
-    "beforeBuildCommand": "python ../scripts/build_sidecar.py",
+    "beforeBuildCommand": "python scripts/build_sidecar.py",
     "frontendDist": "../src-frontend"
   },
   "app": {

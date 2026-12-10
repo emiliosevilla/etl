@@ -24,3 +24,4 @@ scripts/_launcher*.py
 
 # modelo NER descargado (309 MB, se obtiene con scripts/descargar_modelo_ner.py)
 alimentador/anonimizador/models/
+build_tauri.log
