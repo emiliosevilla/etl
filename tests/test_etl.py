@@ -129,6 +129,13 @@ class TestFlujoETL(unittest.TestCase):
         self.assertEqual(dst.parent.name, "sucio")
         self.assertFalse(src.exists())
 
+    def test_datos_root_respeta_variable_entorno(self):
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {"ETL_DATOS_DIR": str(self.datos)}):
+            self.assertEqual(carpetas.datos_root(), self.datos)
+
     def test_trabajos_registra_estados(self):
         t = Trabajos(self.datos)
         trabajo = t.ejecutar("extraer", "x.md", extract.extraer_texto, "datos", "x.md",

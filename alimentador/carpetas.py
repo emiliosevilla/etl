@@ -28,6 +28,10 @@ def ejecutable_root() -> Path:
 
 
 def datos_root() -> Path:
+    # ETL_DATOS_DIR (la app Tauri la fija en el app-data del usuario) tiene prioridad.
+    env = os.environ.get("ETL_DATOS_DIR")
+    if env:
+        return Path(env)
     return ejecutable_root() / "datos"
 
 

@@ -14,3 +14,13 @@ datos/**
 
 # mapas de anonimización (contienen PII real) — NUNCA commitear
 mapa-*.md
+
+# Tauri / node
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/binaries/*.exe
+scripts/_launcher*.py
+
+# modelo NER descargado (309 MB, se obtiene con scripts/descargar_modelo_ner.py)
+alimentador/anonimizador/models/

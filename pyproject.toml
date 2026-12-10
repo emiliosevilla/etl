@@ -15,7 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 pdf = ["docling>=2.0"]
-ner = ["onnxruntime>=1.18", "transformers>=4.40"]
+ner = ["onnxruntime>=1.18", "transformers>=4.40", "huggingface_hub>=0.24"]
 build = ["pyinstaller>=6.0"]
 
 [project.scripts]

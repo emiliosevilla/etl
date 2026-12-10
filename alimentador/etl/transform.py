@@ -87,10 +87,10 @@ def anonimizar_md(src: Path, dst_dir: Path, ner=None, include_cp: bool = True) -
     }
 
 
-def transformar(src_sucio: Path, datos: Path | None = None) -> dict:
+def transformar(src_sucio: Path, datos: Path | None = None, ner=None) -> dict:
     """T completa: ``sucio/`` → ``transformado/`` (.md) → ``cuarentena/`` (sanitizado)."""
     datos = datos or carpetas.datos_root()
     md = convertir_a_md(src_sucio, carpetas.carpeta("transformado", datos))
-    res = anonimizar_md(md, carpetas.carpeta("cuarentena", datos))
+    res = anonimizar_md(md, carpetas.carpeta("cuarentena", datos), ner=ner)
     res["md"] = md
     return res

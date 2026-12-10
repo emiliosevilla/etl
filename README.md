@@ -1,76 +1,106 @@
 # ETL — Alimentador de cerebro
 
-Ejecutable local (`.exe`) que alimenta el vault Obsidian **cerebro** con
-documentación anonimizada, siguiendo un flujo **ETL human-in-the-loop** y
-funcionando 100% en máquina (offline, sin enviar nada a la red).
+Aplicación de escritorio (`.exe`, **Tauri** — no Electron) que alimenta el vault
+Obsidian **cerebro** con documentación anonimizada, siguiendo un flujo
+**ETL human-in-the-loop** y funcionando 100% en local (offline).
 
 ```
-E  ingesta guiada  →  datos/sucio/          (documentación en bruto, multiformato)
-T  markitdown+docling → datos/transformado/ (.md)
-   anonimización   →  datos/cuarentena/     (.md sanitizado, pendiente de inspección humana)
-L  aprobación humana → datos/limpio/  +  archivos/entradas/AAAA-MM-DD_slug.md  (vault)
+E  ingesta guiada    →  datos/sucio/          documentación en bruto, multiformato
+T  markitdown+docling → datos/transformado/   .md
+   anonimización     →  datos/cuarentena/      .md sanitizado, pendiente de inspección humana
+L  aprobación humana →  datos/limpio/  +  archivos/entradas/AAAA-MM-DD_slug.md  (vault)
    última pasada de detección PII (fail-closed): si alerta → vuelta a datos/sucio/
 ```
 
 La conversión a `.md` en la fase T es deliberada: el PII oculto en imágenes,
-audio o maquetas no sobrevive a texto plano, así que solo lo convertible a
-texto llega a cuarentena.
+audio o maquetas no sobrevive a texto plano.
 
-## Estructura
+## Arquitectura
+
+```
+ETL.exe (Tauri, Rust + webview)
+   └── lanza como proceso hijo → etl-server-<triple>.exe (sidecar PyInstaller)
+                                    └── sirve la GUI Streamlit en http://127.0.0.1:8501
+                                            └── alimentador/ (núcleo ETL Python)
+```
+
+- La **webview Tauri** (`src-tauri/`) solo abre `http://127.0.0.1:8501` y mata
+  el sidecar al cerrarse (`src-tauri/src/main.rs`).
+- El **sidecar** (`scripts/build_sidecar.py`) empaqueta con PyInstaller la GUI
+  Streamlit + el núcleo ETL como `src-tauri/binaries/etl-server-<triple>.exe`
+  (Tauri lo incluye vía `bundle.externalBin`).
+- `datos/` vive en el **app-data del usuario** (`ETL_DATOS_DIR`); en desarrollo,
+  junto al repo.
 
 ```
 etl/
-├── alimentador/
-│   ├── app.py            # GUI principal (Streamlit): botones, carpetas y trabajos en vivo
-│   ├── carpetas.py       # datos/{sucio,transformado,cuarentena,limpio} + config del vault
-│   ├── trabajos.py       # registro de trabajos (en_curso | ok | error) + datos/trabajos.jsonl
-│   ├── util.py           # slugs, nombres AAAA-MM-DD_slug.md, destinos sin colisión
-│   ├── etl/
-│   │   ├── extract.py    # E: ingesta guiada → sucio/
-│   │   ├── transform.py  # T: multiformato → .md → anonimizado → cuarentena/
-│   │   └── load.py       # L: última pasada PII → limpio/ + entradas/ del vault
-│   └── anonimizador/
-│       └── core.py       # motor regex (+NER opcional), derivado del anonimizar.py de cerebro
-├── datos/                # companion del vault (se crea solo; solo se versionan los .gitkeep)
-├── scripts/build_exe.py  # empaqueta dist/ETL.exe con PyInstaller
+├── alimentador/            # núcleo Python
+│   ├── app.py              # GUI Streamlit: botones por fase, carpetas y trabajos en vivo
+│   ├── carpetas.py         # datos/{sucio,transformado,cuarentena,limpio} + config del vault
+│   ├── trabajos.py         # registro de trabajos + datos/trabajos.jsonl
+│   ├── util.py             # slugs, nombres AAAA-MM-DD_slug.md, destinos sin colisión
+│   ├── etl/                # extract (E) · transform (T) · load (L)
+│   └── anonimizador/core.py  # regex (+NER opcional), derivado del anonimizar.py de cerebro
+├── scripts/
+│   ├── build_sidecar.py    # PyInstaller → src-tauri/binaries/etl-server-<triple>.exe
+│   └── descargar_modelo_ner.py  # descarga piily-large ONNX (~309 MB)
+├── src-tauri/              # app Tauri v2 (Rust): webview + sidecar
+├── src-frontend/           # splash mínima (la UI real es la GUI Streamlit)
+├── datos/                  # companion del vault (solo se versionan los .gitkeep)
 └── tests/
 ```
 
-## Uso en desarrollo
+## Instalación y uso en desarrollo
 
 ```bash
-pip install -e .          # streamlit + markitdown
-pip install -e .[pdf]     # opcional: docling (PDFs con layout complejo)
-pip install -e .[ner]     # opcional: NER local (models/piily-large) para texto libre
-
-streamlit run alimentador/app.py     # o: etl
+pip install -e .            # streamlit + markitdown
+streamlit run alimentador/app.py      # o: etl
 ```
 
 La ruta del vault se configura en la barra lateral (por defecto la carpeta
 hermana `../cerebro`, o la variable de entorno `ETL_VAULT_PATH`) y se guarda
 en `datos/config.json`.
 
-## Empaquetar el .exe
+## Opcionales
 
 ```bash
-pip install -e .[build,pdf]
-python scripts/build_exe.py        # → dist/ETL.exe
+pip install -e .[pdf]       # docling: PDFs con layout complejo (fase T)
+pip install -e .[ner]       # onnxruntime + transformers + huggingface_hub
+python scripts/descargar_modelo_ner.py   # modelo piily-large ONNX (~309 MB, offline)
 ```
 
-Al ejecutarse, el `.exe` crea `datos/` junto a sí mismo. `datos/` y los
-mapas de anonimización nunca se versionan (ver `.gitignore`).
+- Sin `pdf`, los PDF se convierten con markitdown.
+- Sin el modelo NER, la anonimización usa solo regex (DNI/NIE, teléfonos,
+  emails, IBAN, matrículas, CP). Con él, además detecta personas, entidades,
+  lugares, direcciones y fechas en texto libre.
+- Cualquier formato no convertible a texto offline genera un **stub de aviso**
+  en cuarentena para revisión humana (fail-safe: nunca si pierde el archivo).
 
-## Seguridad
+## Compilar el .exe (Tauri)
 
-- 100% offline: ni la GUI ni el motor de anonimización hacen llamadas de red.
-- El anonimizador es fail-closed: la fase L bloquea la admisión si quedan
-  PII regex residuales fuera de placeholders.
-- Los mapas real↔placeholder (si se generan) son solo locales y gitignored.
-- La anonimización se hace fuera del vault, como manda el AGENTS.md de
-  cerebro: a `archivos/entradas/` solo llega material ya sanitizado.
+Requisitos: Node.js, Rust (toolchain `x86_64-pc-windows-gnu` vale) y Python con
+las dependencias instaladas.
+
+```bash
+npm install                 # instala @tauri-apps/cli
+npm run build:exe           # sidecar PyInstaller + npx tauri build
+```
+
+Salida: `src-tauri/target/release/ETL.exe` y el instalador NSIS en
+`src-tauri/target/release/bundle/`. En desarrollo: `npm run dev`.
 
 ## Tests
 
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Seguridad
+
+- 100% offline: ni la GUI ni el motor de anonimización hacen llamadas de red.
+- El anonimizador es fail-closed: la fase L bloquea la admisión si quedan PII
+  regex residuales fuera de placeholders.
+- `datos/`, los mapas real↔placeholder y el modelo NER descargado nunca asal
+  versionan (ver `.gitignore`).
+- La anonimización se hace fuera del vault, como manda el AGENTS.md de
+  cerebro: a `archivos/entradas/` solo llega material ya sanitizado.

@@ -4,12 +4,13 @@ Flujo ETL human-in-the-loop, 100% local:
 
 - **E** ingesta guiada → ``datos/sucio/``
 - **T** markitdown/docling → ``datos/transformado/`` (.md)
-  anonimización → ``datos/cuarentena/`` (.md sanitizado, a inspeccionar)
+  anonimización (regex + NER local opcional) → ``datos/cuarentena/``
 - **L** aprobación humana → última pasada PII → ``datos/limpio/`` y copia a
   ``archivos/entradas/`` del vault; si la última pasada alerta, vuelve a ``sucio/``
 
 Desarrollo:  ``streamlit run alimentador/app.py``  (o ``etl`` tras ``pip install -e .``)
-Empaquetado: ``python scripts/build_exe.py``  →  ``dist/ETL.exe``
+Producción:  la app Tauri (``src-tauri/``) sirve esta GUI desde el sidecar
+PyInstaller en ``http://127.0.0.1:8501`` (ver ``scripts/build_sidecar.py``).
 """
 from __future__ import annotations
 
@@ -26,6 +27,14 @@ from alimentador.trabajos import trabajos
 st.set_page_config(page_title="ETL — Alimentador de cerebro", layout="wide")
 
 MAX_PREVIEW = 4000
+
+
+@st.cache_resource
+def modelo_ner():
+    """Carga el NER local (piily-large ONNX) una sola vez; None si no está disponible."""
+    from alimentador.anonimizador import core as anon
+
+    return anon.load_ner()
 
 
 def lanzar(tipo: str, archivo: Path, fn, *args) -> None:
@@ -56,6 +65,8 @@ def main() -> None:
         "→ L: limpio → entradas del vault (última pasada PII, fail-closed)"
     )
 
+    ner = modelo_ner()
+
     with st.sidebar:
         st.header("Configuración")
         cfg = carpetas.cargar_config()
@@ -73,6 +84,13 @@ def main() -> None:
             st.success(f"Vault OK: {vault}")
         else:
             st.error("Vault no localizado: indica una ruta válida que contenga archivos/entradas/.")
+        if ner:
+            st.caption("NER local activo (piily-large ONNX)")
+        else:
+            st.caption(
+                "NER no disponible (solo regex). Actívalo con "
+                "`pip install -e .[ner]` + `python scripts/descargar_modelo_ner.py`"
+            )
 
     with st.expander("Ingesta guiada (E) — soltar documentación o pegar texto", expanded=True):
         archivos = st.file_uploader(
@@ -110,7 +128,7 @@ def main() -> None:
                     vista_previa(p)
                 if nombre == "sucio":
                     if st.button("▶ Transformar (T)", key=f"t-{nombre}-{p.name}"):
-                        lanzar("transformar", p, transform.transformar, p, None)
+                        lanzar("transformar", p, transform.transformar, p, None, ner)
                 elif nombre == "transformado":
                     if st.button("▶ Anonimizar → cuarentena", key=f"a-{nombre}-{p.name}"):
                         lanzar(
@@ -119,6 +137,7 @@ def main() -> None:
                             transform.anonimizar_md,
                             p,
                             carpetas.carpeta("cuarentena"),
+                            ner,
                         )
                 elif nombre == "cuarentena":
                     if entradas is not None and st.button(

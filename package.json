@@ -1,0 +1,14 @@
+{
+  "name": "etl",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ETL — alimentador Tauri del vault cerebro (webview Tauri + sidecar Python/Streamlit)",
+  "scripts": {
+    "build:sidecar": "python scripts/build_sidecar.py",
+    "dev": "npx tauri dev",
+    "build:exe": "python scripts/build_sidecar.py && npx tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

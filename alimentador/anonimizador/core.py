@@ -47,14 +47,19 @@ NER_MODEL_DIR = Path(__file__).resolve().parent / "models" / "piily-large"
 def load_ner(model_dir: Path | None = None):
     """Carga el modelo NER ONNX local si está disponible; devuelve None si falta."""
     model_dir = Path(model_dir) if model_dir else NER_MODEL_DIR
-    if not (model_dir / "onnx" / "model_int8.onnx").is_file():
+    onnx_file = None
+    for cand in ("onnx/model_int8.onnx", "onnx/model.onnx"):
+        if (model_dir / cand).is_file():
+            onnx_file = cand
+            break
+    if onnx_file is None:
         return None
     try:
         if str(model_dir) not in sys.path:
             sys.path.insert(0, str(model_dir))
         from piily_onnx import PiiLy
 
-        return PiiLy(str(model_dir), onnx_file="onnx/model_int8.onnx")
+        return PiiLy(str(model_dir), onnx_file=onnx_file)
     except Exception:
         return None
 
