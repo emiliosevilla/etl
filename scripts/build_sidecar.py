@@ -70,9 +70,14 @@ def main() -> int:
         help="Sidecar pesado con docling+torch (~3,5 GB). Solo para distribución "
         "en zip: NSIS no admite archivos >2 GB. Por defecto: light (sin torch/docling)",
     )
+    ap.add_argument(
+        "--target-triple",
+        default=None,
+        help="Triple del sidecar (p. ej. x86_64-pc-windows-msvc). Por defecto: host rustc.",
+    )
     args = ap.parse_args()
 
-    triple = target_triple()
+    triple = args.target_triple or target_triple()
     name = f"etl-server-{triple}"
     BINARIES.mkdir(parents=True, exist_ok=True)
     if args.clean:

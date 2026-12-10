@@ -14,5 +14,10 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 
+# vswhom-sys compila C++ (necesita cl.exe/clang-cl). Sin VS instalado usamos un
+# stub en Rust puro; con bundle.icon vacío tauri-winres no lo llama igualmente.
+[patch.crates-io]
+vswhom-sys = { path = "../vendor/vswhom-sys" }
+
 [profile.release]
 opt-level = 2

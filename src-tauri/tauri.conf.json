@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "com.cerebro.etl",
   "build": {
-    "beforeBuildCommand": "python scripts/build_sidecar.py",
+    "beforeBuildCommand": "python scripts/build_sidecar.py --target-triple x86_64-pc-windows-msvc",
     "frontendDist": "../src-frontend"
   },
   "app": {
@@ -26,6 +26,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "icon": [],
     "externalBin": ["binaries/etl-server"]
   }
 }

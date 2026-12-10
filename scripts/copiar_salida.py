@@ -15,7 +15,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SALIDA = ROOT / "salida"
-RELEASE = ROOT / "src-tauri" / "target" / "release"
+# Preferimos el build MSVC (el target windows-gnu no arranca en Windows por los
+# API-set WinRT); si no existe, caemos al build host.
+RELEASE = ROOT / "src-tauri" / "target" / "x86_64-pc-windows-msvc" / "release"
+if not (RELEASE / "ETL.exe").is_file():
+    RELEASE = ROOT / "src-tauri" / "target" / "release"
 
 
 def main() -> int:

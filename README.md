@@ -194,6 +194,29 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
 - **Consecuencias:** El sidecar light baja a ~250-300 MB comprimidos. La fase
   T sigue cubriendo los formatos de markitdown; el NER int8 sí va incluido.
 
+### ADR-0008 — Build del shell Tauri con target MSVC (no GNU) vía xwin sin admin
+
+- **Estado:** Aceptada
+- **Contexto:** El primer build salió con el target `x86_64-pc-windows-gnu` (había
+  toolchain GNU + mingw en la máquina, sin MSVC) y el `ETL.exe` resultante **no
+  arrancaba** en Windows: `error while loading shared libraries:
+  api-ms-win-core-winrt-error-l1-1-0.dll` (los API-set WinRT no resuelven con el
+  loader mingw). Tauri en Windows requiere MSVC. La máquina no es admin, así que
+  no se podían instalar VS Build Tools ni crear symlinks.
+- **Decisión:** Compilar con `cargo build --release --target x86_64-pc-windows-msvc`
+  usando host GNU + [`cargo-xwin`](https://github.com/Jake-Shadle/cargo-xwin) para
+  descargar CRT/SDK, `rust-lld` copiado como `lld-link.exe`, y un
+  `.cargo/config.toml` local (gitignored) con `-L` a las libs del SDK
+  (`sdk/lib/um/x86_64`, `sdk/lib/ucrt/x86_64`, `crt/lib/x86_64`). Para el recurso
+  Windows (tauri-winres necesita `rc.exe`) se usa `windres` de MinGW vía
+  `RC=<ruta windres>`. Además `vswhom-sys` (que exige cl.exe) se sustituye por un
+  stub en Rust puro en `vendor/vswhom-sys` vía `[patch.crates-io]`, y
+  `bundle.icon` va vacío para no compilar `.rc` de icono.
+- **Consecuencias:** `ETL.exe` MSVC de ~9 MB que arranca y sirve la GUI
+  (verificado: 8501 en escucha, API OK). En máquinas con VS Build Tools basta
+  `npx tauri build` sin nada de esto. El sidecar se nombra
+  `etl-server-x86_64-pc-windows-msvc.exe` (`--target-triple`).
+
 ### ADR-0006 — NER local piily-large ONNX int8, solo clases de alto valor
 
 - **Estado:** Aceptada

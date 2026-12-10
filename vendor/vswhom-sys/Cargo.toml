@@ -1,0 +1,9 @@
+[package]
+name = "vswhom-sys"
+version = "0.1.3"
+edition = "2021"
+description = "Stub en Rust puro de vswhom-sys (sin compilar C++): build sin cl.exe/clang-cl"
+license = "MIT"
+
+[dependencies]
+libc = "0.2"
