@@ -27,15 +27,32 @@ fn free_port() -> u16 {
         .unwrap_or(8501)
 }
 
-/// Localiza el sidecar empaquetado (producción: junto a los recursos del
-/// bundle; desarrollo: en src-tauri/binaries).
+/// Nombres de sidecar candidatos, primero el del target de esta build.
+fn sidecar_names() -> [&'static str; 3] {
+    if cfg!(target_env = "msvc") {
+        [
+            "etl-server-x86_64-pc-windows-msvc.exe",
+            "etl-server-x86_64-pc-windows-gnu.exe",
+            "etl-server.exe",
+        ]
+    } else {
+        [
+            "etl-server-x86_64-pc-windows-gnu.exe",
+            "etl-server-x86_64-pc-windows-msvc.exe",
+            "etl-server.exe",
+        ]
+    }
+}
+
+/// Localiza el sidecar empaquetado. En release NUNCA se mira el dir de desarrollo
+/// (env!("CARGO_MANIFEST_DIR") queda fijado en el .exe y apuntaría a un sidecar
+/// viejo si la carpeta del repo sigue existiendo en la máquina).
 fn sidecar_path(app: &tauri::AppHandle) -> Option<PathBuf> {
-    let names = [
-        "etl-server-x86_64-pc-windows-gnu.exe",
-        "etl-server-x86_64-pc-windows-msvc.exe",
-        "etl-server.exe",
-    ];
-    let mut dirs: Vec<PathBuf> = vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries")];
+    let names = sidecar_names();
+    let mut dirs: Vec<PathBuf> = vec![];
+    if cfg!(debug_assertions) {
+        dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries"));
+    }
     if let Ok(resource_dir) = app.path().resource_dir() {
         dirs.push(resource_dir.join("binaries"));
     }
