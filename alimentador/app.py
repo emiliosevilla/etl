@@ -3,7 +3,7 @@
 Flujo ETL human-in-the-loop, 100% local:
 
 - **E** ingesta guiada → ``datos/sucio/``
-- **T** markitdown/docling → ``datos/transformado/`` (.md)
+- **T** kreuzberg → ``datos/transformado/`` (.md)
   anonimización (regex + NER local opcional) → ``datos/cuarentena/``
 - **L** aprobación humana → última pasada PII → ``datos/limpio/`` y copia a
   ``archivos/entradas/`` del vault; si la última pasada alerta, vuelve a ``sucio/``

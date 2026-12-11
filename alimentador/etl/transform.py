@@ -1,15 +1,14 @@
 """Fase T — transformación multiformato a .md y anonimización hacia cuarentena.
 
 1. ``convertir_a_md`` pasa el archivo de ``sucio/`` a ``transformado/`` como
-   ``.md`` usando docling (PDF) o markitdown (resto). Así el PII oculto en
-   imágenes, audio, etc. no puede colarse: solo sobrevive lo convertible a
-   texto plano.
+   ``.md`` usando **kreuzberg** (Rust nativo: PDF, Office, HTML, imágenes con
+   OCR, audio…). Así el PII oculto en imágenes, audio, etc. no puede colarse:
+   solo sobrevive lo convertible a texto plano.
 2. ``anonimizar_md`` corre el motor de anonimización sobre ese ``.md`` y deja
    el producto sanitizado en ``cuarentena/``.
 
-Las librerías pesadas (markitdown, docling) se importan de forma lazy: el
-módulo carga sin ellas y solo falla si se intenta convertir un formato que
-las necesita.
+kreuzberg se importa de forma lazy: el módulo carga sin él y, si falta o falla
+sobre un formato, se genera un stub de aviso para revisión humana (fail-safe).
 """
 from __future__ import annotations
 
@@ -21,41 +20,26 @@ from ..util import destino_libre
 from .extract import EXT_TEXTO
 
 
-def _markitdown_a_md(src: Path) -> str:
-    from markitdown import MarkItDown
+def _kreuzberg_a_md(src: Path) -> str:
+    from kreuzberg import extract_file_sync
 
-    res = MarkItDown().convert(str(src))
-    return res.text_content or ""
-
-
-def _docling_a_md(src: Path) -> str:
-    from docling.document_converter import DocumentConverter
-
-    res = DocumentConverter().convert(str(src))
-    return res.document.export_to_markdown()
+    res = extract_file_sync(str(src))
+    return res.content or ""
 
 
 def _convertir_con_libreria(src: Path, ext: str) -> str:
-    errores: list[str] = []
-    if ext == ".pdf":
-        try:
-            return _docling_a_md(src)
-        except ImportError:
-            errores.append("docling no instalado (instala el extra 'pdf')")
-        except Exception as e:
-            errores.append(f"docling falló: {e}")
     try:
-        return _markitdown_a_md(src)
+        return _kreuzberg_a_md(src)
     except ImportError:
-        errores.append("markitdown no instalado")
+        error = "kreuzberg no instalado (pip install kreuzberg)"
     except Exception as e:
-        errores.append(f"markitdown falló: {e}")
+        error = f"kreuzberg falló sobre {src.suffix or 'archivo'}: {type(e).__name__}: {e}"
     # Fail-safe: nunca se pierde el archivo — queda como stub para el humano.
     return (
         "# ⚠️ Formato no convertible a texto en modo offline\n\n"
         f"- Archivo: `{src.name}`\n"
-        + "\n".join(f"- {e}" for e in errores)
-        + "\n\n> Revisar manualmente en cuarentena antes de admitirlo.\n"
+        f"- {error}\n"
+        "\n> Revisar manualmente en cuarentena antes de admitirlo.\n"
     )
 
 

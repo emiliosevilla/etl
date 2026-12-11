@@ -46,6 +46,28 @@ class TestAnonimizador(unittest.TestCase):
         self.assertEqual(load.ultima_pasada("Contacto: [EMAIL-1]"), 0)
 
 
+class TestKreuzberg(unittest.TestCase):
+    def test_html_a_markdown(self):
+        try:
+            import kreuzberg  # noqa: F401
+        except ImportError:
+            self.skipTest("kreuzberg no instalado")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "informe.html"
+            p.write_text("<h1>Informe</h1><p>Email: a@b.es</p>", encoding="utf-8")
+            out = transform.convertir_a_md(p, Path(tmp) / "out")
+            texto = out.read_text(encoding="utf-8")
+            self.assertIn("Informe", texto)
+            self.assertIn("a@b.es", texto)  # el PII queda para la fase de anonimización
+
+    def test_formato_invalido_genera_stub_fail_safe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "falso.pdf"
+            p.write_bytes(b"%PDF-1.4 basura")
+            out = transform.convertir_a_md(p, Path(tmp) / "out")
+            self.assertIn("no convertible", out.read_text(encoding="utf-8"))
+
+
 class TestUtil(unittest.TestCase):
     def test_slugify(self):
         self.assertEqual(util.slugify("Reunión Àrea — Proyecto Ñoño!"), "reunion-area-proyecto-nono")

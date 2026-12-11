@@ -4,7 +4,7 @@ Las cuatro carpetas del flujo viven en ``datos/`` junto al ejecutable (o en la
 raíz del repo en desarrollo):
 
 - ``sucio/``        — ingesta guiada (E): documentación en bruto, multiformato.
-- ``transformado/`` — (T) resultado de markitdown/docling como ``.md``.
+- ``transformado/`` — (T) resultado de kreuzberg como ``.md``.
 - ``cuarentena/``   — (T) ``.md`` ya anonimizado, a la espera de inspección humana.
 - ``limpio/``       — (L) admitido tras la última pasada PII; copia a
                       ``archivos/entradas/`` del vault.

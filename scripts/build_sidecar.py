@@ -65,12 +65,6 @@ def main() -> int:
     ap.add_argument("--clean", action="store_true", help="Borra build/ y dist/ antes")
     ap.add_argument("--force", action="store_true", help="Recompila aunque el sidecar exista")
     ap.add_argument(
-        "--full",
-        action="store_true",
-        help="Sidecar pesado con docling+torch (~3,5 GB). Solo para distribución "
-        "en zip: NSIS no admite archivos >2 GB. Por defecto: light (sin torch/docling)",
-    )
-    ap.add_argument(
         "--target-triple",
         default=None,
         help="Triple del sidecar (p. ej. x86_64-pc-windows-msvc). Por defecto: host rustc.",
@@ -85,7 +79,7 @@ def main() -> int:
         shutil.rmtree(ROOT / "dist", ignore_errors=True)
 
     dst = BINARIES / f"{name}.exe"
-    marker = BINARIES / f".{name}.{'full' if args.full else 'light'}"
+    marker = BINARIES / f".{name}.light"
     if not args.force and dst.is_file() and marker.is_file():
         fuentes = [ROOT / "alimentador", ROOT / "scripts" / "build_sidecar.py"]
         mtime_fuente = max(
@@ -123,28 +117,16 @@ def main() -> int:
         shutil.copy2(models / "onnx" / "model_int8.onnx", staging / "onnx" / "model_int8.onnx")
         cmd += ["--add-data", f"{staging.parent}{os.pathsep}alimentador/anonimizador/models"]
         print("[info] Modelo NER int8 (staging slim) incluido en el sidecar")
-    if args.full:
-        for pkg in ("markitdown", "docling", "onnxruntime", "transformers"):
-            try:
-                __import__(pkg)
-                cmd += ["--collect-all", pkg]
-            except ImportError:
-                print(f"[aviso] {pkg} no instalado: el sidecar funcionará sin él")
-    else:
-        # Light: fuera docling/torch (CUDA, >2 GB) y la pila pesada de GUI/imagen
-        # (streamlit, cv2...). En runtime la fase T hace fallback a markitdown,
-        # las imágenes no convertibles generan stub en cuarentena y el NER sí va.
-        for mod in (
-            "streamlit", "altair", "pyarrow", "tornado", "docling", "torch",
-            "tensorboard", "cv2", "speech_recognition", "librosa", "moviepy", "pydub",
-        ):
-            cmd += ["--exclude-module", mod]
-        for pkg in ("markitdown", "onnxruntime", "transformers"):
-            try:
-                __import__(pkg)
-                cmd += ["--collect-all", pkg]
-            except ImportError:
-                print(f"[aviso] {pkg} no instalado: el sidecar funcionará sin él")
+    # Light: fuera la pila de la GUI Streamlit (no va en el sidecar). kreuzberg
+    # (Rust nativo) y el NER (onnxruntime) sí van incluidos.
+    for mod in ("streamlit", "altair", "pyarrow", "tornado"):
+        cmd += ["--exclude-module", mod]
+    for pkg in ("kreuzberg", "onnxruntime", "transformers"):
+        try:
+            __import__(pkg)
+            cmd += ["--collect-all", pkg]
+        except ImportError:
+            print(f"[aviso] {pkg} no instalado: el sidecar funcionará sin él")
     cmd.append(str(launcher))
 
     print(" ".join(cmd))
@@ -155,8 +137,8 @@ def main() -> int:
     shutil.copy2(src, dst)
     for m in BINARIES.glob(f".{name}.*"):
         m.unlink()
-    (BINARIES / f".{name}.{'full' if args.full else 'light'}").write_text("ok", encoding="utf-8")
-    print(f"OK sidecar ({'full' if args.full else 'light'}): {dst}")
+    (BINARIES / f".{name}.light").write_text("ok", encoding="utf-8")
+    print(f"OK sidecar (light): {dst}")
     return 0
 
 

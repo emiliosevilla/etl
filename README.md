@@ -6,7 +6,7 @@ Obsidian **cerebro** con documentación anonimizada, siguiendo un flujo
 
 ```
 E  ingesta guiada    →  datos/sucio/          documentación en bruto, multiformato
-T  markitdown+docling → datos/transformado/   .md
+T  kreuzberg         →  datos/transformado/   .md
    anonimización     →  datos/cuarentena/      .md sanitizado, pendiente de inspección humana
 L  aprobación humana →  datos/limpio/  +  archivos/entradas/AAAA-MM-DD_slug.md  (vault)
    última pasada de detección PII (fail-closed): si alerta → vuelta a datos/sucio/
@@ -63,7 +63,7 @@ etl/
 ## Instalación y uso en desarrollo
 
 ```bash
-pip install -e .            # markitdown (la GUI ligera no necesita nada más)
+pip install -e .            # kreuzberg (la GUI ligera no necesita nada más)
 etl                         # arranca el servidor en http://127.0.0.1:8501
 # Variante GUI Streamlit (más pesada, solo desarrollo):
 pip install -e .[gui-streamlit] && streamlit run alimentador/app.py
@@ -76,17 +76,17 @@ en `datos/config.json`.
 ## Opcionales
 
 ```bash
-pip install -e .[pdf]       # docling: PDFs con layout complejo (fase T)
 pip install -e .[ner]       # onnxruntime + transformers + huggingface_hub
 python scripts/descargar_modelo_ner.py   # modelo piily-large ONNX (~309 MB, offline)
 ```
 
-- Sin `pdf`, los PDF se convierten con markitdown.
+- La conversión multiformato (fase T) usa **kreuzberg** (Rust nativo): PDF,
+  Office, HTML, imágenes, audio… sin torch ni dependencias pesadas de Python.
 - Sin el modelo NER, la anonimización usa solo regex (DNI/NIE, teléfonos,
   emails, IBAN, matrículas, CP). Con él, además detecta personas, entidades,
   lugares, direcciones y fechas en texto libre.
-- Cualquier formato no convertible a texto offline genera un **stub de aviso**
-  en cuarentena para revisión humana (fail-safe: nunca si pierde el archivo).
+- Cualquier formato que kreuzberg no pueda convertir genera un **stub de aviso**
+  en cuarentena para revisión humana (fail-safe: nunca se pierde el archivo).
 
 ## Compilar el .exe (Tauri)
 
@@ -110,12 +110,8 @@ Artefactos resultantes (gitignored):
 
 En desarrollo: `npm run dev`.
 
-El sidecar que se empaqueta es por defecto **light** (sin torch/docling, que
-por su tamaño >2 GB harían inviable el instalador NSIS): la fase T usa
-markitdown para PDFs y el NER local (onnxruntime + modelo int8, ~236 MB
-comprimidos) sí va incluido. Para un sidecar **full** con docling+torch
-(~3,5 GB, distribución en zip, no instalable con NSIS):
-`python scripts/build_sidecar.py --full`.
+El sidecar excluye la pila de la GUI Streamlit (no va en el sidecar); kreuzberg
+(Rust nativo) y el NER local (onnxruntime + modelo int8) sí van incluidos.
 
 ## Tests
 
@@ -151,7 +147,7 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
 - **Contexto:** El AGENTS.md de cerebro exige que la anonimización ocurra **fuera
   del vault** y que a `archivos/entradas/` solo llegue material ya sanitizado.
 - **Decisión:** `datos/{sucio, transformado, cuarentena, limpio}` como carpetas
-  companion del vault. E: ingesta guiada a `sucio/`. T: markitdown/docling → `.md`
+  companion del vault. E: ingesta guiada a `sucio/`. T: kreuzberg → `.md`
   en `transformado/` (así el PII oculto en imágenes/audio no sobrevive a texto
   plano) + anonimización → `cuarentena/`. L: el humano inspecciona en cuarentena,
   última pasada PII fail-closed → `limpio/` + copia a `archivos/entradas/AAAA-MM-DD_slug.md`;
@@ -172,16 +168,13 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
 
 ### ADR-0004 — Sidecar "light" por defecto; "--full" solo para zip
 
-- **Estado:** Aceptada
+- **Estado:** Obsoleta (sustituida por ADR-0009)
 - **Contexto:** NSIS no admite archivos >2 GB dentro del instalador. Con
   docling+torch el sidecar pesaba 3,4 GB (model.onnx/safetensors/fp16 del NER
   sumaban 3 GB más hasta caparlos a int8).
-- **Decisión:** Por defecto el sidecar excluye torch/docling (~402 MB, instalable
-  por NSIS; los PDFs van por markitdown y el NER int8 sí va incluido).
-  `python scripts/build_sidecar.py --full` genera el sidecar pesado con
-  docling+torch para distribución en zip.
-- **Consecuencias:** El instalador oficial usa markitdown para PDFs. Quien
-  necesite docling en el .exe usa la build `--full` + zip.
+- **Decisión (histórica):** Sidecar light sin torch/docling, NER int8 incluido.
+- **Consecuencias:** Quedó sustituida por kreuzberg (ADR-0009): ya no hay build
+  "full"; el sidecar light con kreuzberg + NER int8 es la única variante.
 
 ### ADR-0005 — `datos/` en el app-data del usuario cuando está congelado
 
@@ -217,11 +210,25 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
   `alimentador/api.py` (stdlib `http.server`, API REST) desde
   `alimentador/web/`. Streamlit queda como extra opcional `gui-streamlit`
   (`alimentador/app.py`) solo para desarrollo. En el sidecar light se excluyen
-  además cv2/torch/docling; las imágenes no convertibles generan stub en
-  cuarentena (fail-safe).
-- **Consecuencias:** El sidecar light queda en ~402 MB (frente a ~542 MB con
-  Streamlit). La fase T sigue cubriendo los formatos de markitdown; el NER int8
-  sí va incluido.
+  además la pila pesada de la GUI Streamlit; los formatos que kreuzberg no
+  convierte generan stub en cuarentena (fail-safe).
+- **Consecuencias:** El sidecar light queda en ~250-300 MB (frente a ~542 MB
+  con Streamlit+markitdown). El NER int8 sí va incluido.
+
+### ADR-0009 — kreuzberg como conversor multiformato de la fase T
+
+- **Estado:** Aceptada
+- **Contexto:** markitdown resultaba endeble con formatos reales (PDFs con layout,
+  Office) y docling arrastra torch (CUDA, >2 GB) que hinchaba el sidecar hasta
+  3,4 GB e impedía el instalador NSIS.
+- **Decisión:** `kreuzberg` (biblioteca Rust con binding Python, `pip install
+  kreuzberg`): PDF (pdfium), Office, HTML, imágenes, audio… sin torch. La fase
+  T pasa a `kreuzberg.extract_file_sync`; si un formato falla, se genera un
+  stub de aviso en cuarentena (fail-safe). markitdown y docling quedan fuera
+  de `pyproject.toml` y del sidecar.
+- **Consecuencias:** El sidecar baja de ~402 MB a ~250-300 MB (sin pandas,
+  pyarrow, cv2 ni torch). Verificado: HTML → markdown correcto; PDF inválido →
+  stub fail-safe.
 
 ### ADR-0008 — Build del shell Tauri con target MSVC (no GNU) vía xwin sin admin
 
