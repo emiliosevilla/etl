@@ -20,12 +20,12 @@ audio o maquetas no sobrevive a texto plano.
 ```
 ETL.exe (Tauri, Rust + webview)
    └── lanza como proceso hijo → etl-server-<triple>.exe (sidecar PyInstaller)
-                                    └── sirve en http://127.0.0.1:8501 una GUI vanilla
+                                    └── sirve en http://127.0.0.1:<puerto libre> una GUI vanilla
                                         (HTML/JS, sin frameworks) + API REST stdlib
                                         └── alimentador/ (núcleo ETL Python)
 ```
 
-- La **webview Tauri** (`src-tauri/`) solo abre `http://127.0.0.1:8501` y mata
+- La **webview Tauri** (`src-tauri/`) solo abre `http://127.0.0.1:<puerto libre>` (elegido dinámicamente) y mata
   el sidecar al cerrarse (`src-tauri/src/main.rs`).
 - El **sidecar** (`scripts/build_sidecar.py`) empaqueta con PyInstaller el
   servidor stdlib (`alimentador/api.py`) + la GUI estática (`alimentador/web/`)
@@ -64,7 +64,7 @@ etl/
 
 ```bash
 pip install -e .            # kreuzberg (la GUI ligera no necesita nada más)
-etl                         # arranca el servidor en http://127.0.0.1:8501
+etl                         # arranca el servidor en http://127.0.0.1:8501 (dev)
 # Variante GUI Streamlit (más pesada, solo desarrollo):
 pip install -e .[gui-streamlit] && streamlit run alimentador/app.py
 ```
@@ -131,7 +131,7 @@ Formato seguido: el de `cerebro/referencias/decisiones-sistema.md`
   100% local. Electron empaqueta Chromium+Node (~150-200 MB solo de runtime) y
   complica el arranque; Tauri usa la webview del sistema (WebView2) y un binario
   Rust de ~21 MB.
-- **Decisión:** App Tauri v2 (`src-tauri/`) cuya webview carga `http://127.0.0.1:8501`,
+- **Decisión:** App Tauri v2 (`src-tauri/`) cuya webview carga `http://127.0.0.1:<puerto libre>`,
   servido por un **sidecar** PyInstaller (`etl-server-<triple>.exe`, vía
   `bundle.externalBin`) que empaqueta la GUI + el núcleo ETL. Al cerrar
   la ventana, el proceso padre mata el sidecar. (GUI vanilla stdlib por

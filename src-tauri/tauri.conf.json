@@ -8,17 +8,7 @@
     "frontendDist": "../src-frontend"
   },
   "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "ETL — Alimentador de cerebro",
-        "width": 1440,
-        "height": 900,
-        "resizable": true,
-        "fullscreen": false,
-        "url": "http://127.0.0.1:8501"
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     }
