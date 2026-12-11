@@ -131,10 +131,14 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/trabajos":
                 return self._json(trabajos.listar())
             if u.path == "/api/config":
+                import alimentador
+
                 cfg = carpetas.cargar_config()
                 vault = carpetas.resolver_vault()
                 return self._json(
                     {
+                        "version": alimentador.__version__,
+                        "build": getattr(alimentador, "__build__", "dev"),
                         "vault_path": cfg.get("vault_path", ""),
                         "vault_ok": vault is not None,
                         "vault": str(vault) if vault else None,

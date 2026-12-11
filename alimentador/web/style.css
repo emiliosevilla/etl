@@ -16,6 +16,7 @@ body {
 }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--borde); }
 h1 { font-size: 20px; margin: 0; }
+.build { font-size: 11px; color: var(--suave); font-weight: 400; }
 h2 { font-size: 15px; margin: 0 0 8px; color: var(--suave); }
 .cfg { display: flex; align-items: center; gap: 8px; }
 .cfg input { background: var(--panel); border: 1px solid var(--borde); color: var(--texto); padding: 6px 8px; border-radius: 6px; }

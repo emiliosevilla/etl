@@ -92,6 +92,15 @@ def main() -> int:
     launcher = ROOT / "scripts" / "_launcher_sidecar.py"
     launcher.write_text(LAUNCHER, encoding="utf-8")
 
+    # Marca de build visible en la GUI (/api/config) para saber qué sidecar corre.
+    from datetime import datetime, timezone
+
+    build_id = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (ROOT / "alimentador" / "_build.py").write_text(
+        f'BUILD = "{build_id}"\n', encoding="utf-8"
+    )
+    print(f"[info] build id: {build_id}")
+
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm",

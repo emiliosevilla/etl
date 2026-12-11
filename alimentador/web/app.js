@@ -30,6 +30,7 @@ const post = (path, obj) =>
 async function cargarConfig() {
   const c = await api("/api/config");
   document.getElementById("vault").value = c.vault_path || "";
+  document.getElementById("build").textContent = `v${c.version} · build ${c.build}`;
   pintarVault(c);
 }
 function pintarVault(c) {

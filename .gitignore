@@ -31,3 +31,4 @@ sidecar_test.*
 datos-test/
 .cargo/
 dist-portable/
+alimentador/_build.py
